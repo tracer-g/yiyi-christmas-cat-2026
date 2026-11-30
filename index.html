@@ -8,10 +8,12 @@
   <title>给一一的圣诞祝福</title>
   <style>
     *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#08040d}body{font-family:Georgia,"Songti SC","Noto Serif SC",serif}canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+    .sound-toggle{position:fixed;z-index:2;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));padding:10px 15px;border:1px solid rgba(255,187,224,.48);border-radius:999px;background:rgba(36,12,32,.76);color:#ffe7f5;font:13px system-ui,-apple-system,"PingFang SC",sans-serif;letter-spacing:.03em;box-shadow:0 0 18px rgba(255,85,178,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer}.sound-toggle:active{transform:scale(.97)}.sound-toggle[aria-pressed="true"]{border-color:rgba(255,213,237,.8);box-shadow:0 0 22px rgba(255,97,187,.38)}
   </style>
 </head>
 <body>
 <canvas id="scene" role="img" aria-label="粉色粒子圣诞树、飘雪与给一一的圣诞祝福"></canvas>
+<button id="soundToggle" class="sound-toggle" type="button" aria-pressed="false">🔔 开启音效</button>
 <script>
 (() => {
   'use strict';
@@ -24,6 +26,27 @@
   const ease = n => { n=clamp(n); return n*n*(3-2*n); };
   let w=0,h=0,dpr=1,mobile=false, cx=0,top=0,treeH=0,maxR=0,bottom=0;
   let particles=[],snow=[],stars=[],t0=performance.now(),lastFrame=0;
+  const soundButton=document.getElementById('soundToggle');
+  let audio=null,soundOn=false,sounded=new Set();
+  function chime(freq=880,when=0,duration=.8,gain=.045){
+    if(!audio||!soundOn)return;
+    const start=audio.currentTime+when,osc=audio.createOscillator(),amp=audio.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(freq,start);
+    amp.gain.setValueAtTime(.0001,start);amp.gain.exponentialRampToValueAtTime(gain,start+.025);
+    amp.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    osc.connect(amp);amp.connect(audio.destination);osc.start(start);osc.stop(start+duration+.03);
+  }
+  soundButton.addEventListener('click',async()=>{
+    if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state==='suspended')await audio.resume();
+    soundOn=!soundOn;soundButton.setAttribute('aria-pressed',String(soundOn));
+    soundButton.textContent=soundOn?'🔔 音效已开启':'🔔 开启音效';
+    if(soundOn){t0=performance.now();sounded.clear();chime(784,0,.55,.04);chime(988,.18,.7,.035);}
+  });
+  function cueSounds(t){
+    const cues=[{at:1.55,notes:[659,784,988]},{at:3.65,notes:[784,988,1175,1568]},{at:6.85,notes:[988,1175,1568]}];
+    for(let i=0;i<cues.length;i++)if(t>=cues[i].at&&!sounded.has(i)){sounded.add(i);cues[i].notes.forEach((n,j)=>chime(n,j*.16,.72,.035));}
+  }
 
   function resize(){
     w=innerWidth; h=innerHeight; mobile=w/h<0.82;
@@ -41,7 +64,7 @@
       const u=Math.pow(Math.random(),.83);
       const a=rand(0,TAU);
       const tier=.84+.16*Math.max(0,Math.sin(u*TAU*7));
-      const edge=maxR*(1-u)*tier;
+      const edge=maxR*u*tier;
       const radius=edge*(.14+Math.sqrt(Math.random())*.86);
       return {u,a,radius,x:cx+Math.cos(a)*radius,y:top+u*treeH,
         sx:cx+rand(-3,3),sy:bottom+rand(7,14),size:rand(.65,2.0),
@@ -85,7 +108,7 @@
     // Soft tiered boughs give the particle canopy a fuller fir-tree silhouette.
     ctx.fillStyle='rgba(255,93,184,.035)';ctx.strokeStyle='rgba(255,143,211,.12)';ctx.lineWidth=1.1;ctx.shadowColor='#ff5aae';ctx.shadowBlur=17;
     for(let k=0;k<7;k++){
-      const u=.16+k*.108,y=top+u*treeH,r=maxR*(1-u)*1.06,drop=treeH*.045;
+      const u=.16+k*.108,y=top+u*treeH,r=maxR*u*1.06,drop=treeH*.045;
       ctx.beginPath();ctx.moveTo(cx,y-drop*.55);
       ctx.quadraticCurveTo(cx-r*.36,y-drop*.12,cx-r,y+drop*.72);
       ctx.quadraticCurveTo(cx-r*.62,y+drop*.35,cx,y+drop*.68);
@@ -120,13 +143,13 @@
     const ribbons=[{turns:5.25,phase:-t*.08,color:'#ff68b7',width:mobile?4.4:6.2,alpha:.62},{turns:4.7,phase:Math.PI+t*.045,color:'#ffe8f6',width:mobile?1.7:2.2,alpha:.78}];
     for(const b of ribbons){
       ctx.beginPath();const steps=260;
-      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*b.turns+b.phase,r=maxR*(1-u)*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*b.turns+b.phase,r=maxR*u*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
       ctx.globalAlpha=reveal*b.alpha;ctx.strokeStyle=b.color;ctx.lineWidth=b.width;ctx.shadowColor=b.color;ctx.shadowBlur=b.width*5;ctx.stroke();
     }
     // A procession of bright sparks follows the wrapping ribbon.
     const turns=5.25;
     for(let k=0;k<13;k++){
-      const u=(t*.055+k/13)%1,ang=u*TAU*turns-t*.08,r=maxR*(1-u)*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;
+      const u=(t*.055+k/13)%1,ang=u*TAU*turns-t*.08,r=maxR*u*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;
       ctx.globalAlpha=reveal*(.48+.48*Math.sin(t*3+k));ctx.fillStyle=k%3===0?'#fff':'#ffd4ec';ctx.shadowColor='#ff7ec6';ctx.shadowBlur=16;
       ctx.beginPath();ctx.arc(x,y,k%3===0?2.1:1.35,0,TAU);ctx.fill();
     }
@@ -138,7 +161,7 @@
     const reveal=ease((t-4.2)/2.1);if(reveal<.01)return;
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const o of ornaments){
-      const u=o.u,angle=o.angle+t*.018,r=maxR*(1-u)*.91,x=cx+Math.cos(angle)*r,y=top+u*treeH;
+      const u=o.u,angle=o.angle+t*.018,r=maxR*u*.91,x=cx+Math.cos(angle)*r,y=top+u*treeH;
       const pulse=.55+.45*(.5+.5*Math.sin(t*2.8+o.phase));
       ctx.globalAlpha=reveal*pulse;ctx.fillStyle=o.color;ctx.shadowColor=o.color;ctx.shadowBlur=12;
       ctx.beginPath();ctx.arc(x,y,o.size*(.8+.25*pulse),0,TAU);ctx.fill();
@@ -253,6 +276,7 @@
     if(document.hidden)return;
     const dt=Math.min(.05,(now-lastFrame)/1000||1/60);if(dt<1/32)return;lastFrame=now;
     const t=(now-t0)/1000,progress=ease((t-1.9)/4.8);
+    cueSounds(t);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     background(t,dt);
     drawCode(t,progress);
