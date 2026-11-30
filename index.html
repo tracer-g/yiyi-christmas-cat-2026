@@ -76,6 +76,26 @@
     ctx.restore();
   }
 
+  function drawTreeAura(t,progress){
+    const reveal=ease((t-1.9)/3.2);if(reveal<.01)return;
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=reveal;
+    const haze=ctx.createLinearGradient(cx,top,cx,bottom);
+    haze.addColorStop(0,'rgba(255,112,196,.018)');haze.addColorStop(.45,'rgba(255,77,174,.055)');haze.addColorStop(1,'rgba(255,91,190,.025)');
+    ctx.beginPath();ctx.moveTo(cx,top);ctx.lineTo(cx+maxR,bottom);ctx.lineTo(cx-maxR,bottom);ctx.closePath();ctx.fillStyle=haze;ctx.fill();
+    // Soft tiered boughs give the particle canopy a fuller fir-tree silhouette.
+    ctx.fillStyle='rgba(255,93,184,.035)';ctx.strokeStyle='rgba(255,143,211,.12)';ctx.lineWidth=1.1;ctx.shadowColor='#ff5aae';ctx.shadowBlur=17;
+    for(let k=0;k<7;k++){
+      const u=.16+k*.108,y=top+u*treeH,r=maxR*(1-u)*1.06,drop=treeH*.045;
+      ctx.beginPath();ctx.moveTo(cx,y-drop*.55);
+      ctx.quadraticCurveTo(cx-r*.36,y-drop*.12,cx-r,y+drop*.72);
+      ctx.quadraticCurveTo(cx-r*.62,y+drop*.35,cx,y+drop*.68);
+      ctx.quadraticCurveTo(cx+r*.62,y+drop*.35,cx+r,y+drop*.72);
+      ctx.quadraticCurveTo(cx+r*.36,y-drop*.12,cx,y-drop*.55);
+      ctx.closePath();ctx.fill();ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawTree(t,progress){
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const p of particles){
@@ -151,7 +171,8 @@
     ctx.fillStyle='#ffe0f1';ctx.beginPath();ctx.ellipse(-size*.23,-size*.42,size*.22,size*.11,-.55,0,TAU);ctx.ellipse(size*.23,-size*.42,size*.22,size*.11,.55,0,TAU);ctx.fill();
     ctx.restore();
     // A beam from inside the box hints at the tree about to appear.
-    if(open>.02){const beam=ctx.createLinearGradient(0,-size*.45,0,-treeH*.55);beam.addColorStop(0,`rgba(255,235,249,${open*.72})`);beam.addColorStop(.25,`rgba(255,94,190,${open*.25})`);beam.addColorStop(1,'rgba(255,75,176,0)');ctx.globalAlpha=open*.72;ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(-size*.34,-size*.42);ctx.lineTo(size*.34,-size*.42);ctx.lineTo(maxR*.42,-treeH*.55);ctx.lineTo(-maxR*.42,-treeH*.55);ctx.closePath();ctx.fill();}
+    const beamLife=ease((t-1.55)/.34)*(1-ease((t-2.75)/1.55));
+    if(beamLife>.02){const beam=ctx.createLinearGradient(0,-size*.45,0,-treeH*.55);beam.addColorStop(0,`rgba(255,235,249,${beamLife*.72})`);beam.addColorStop(.25,`rgba(255,94,190,${beamLife*.25})`);beam.addColorStop(1,'rgba(255,75,176,0)');ctx.globalAlpha=beamLife*.72;ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(-size*.34,-size*.42);ctx.lineTo(size*.34,-size*.42);ctx.lineTo(maxR*.42,-treeH*.55);ctx.lineTo(-maxR*.42,-treeH*.55);ctx.closePath();ctx.fill();}
     // Tiny sparks orbit the present throughout the reveal.
     ctx.globalAlpha=.45+.35*Math.sin(t*3);ctx.fillStyle='#fff4fb';ctx.shadowColor='#ff82c9';ctx.shadowBlur=13;
     for(let i=0;i<6;i++){const a=t*.8+i*TAU/6,x=Math.cos(a)*size*1.7,y=-size*.1+Math.sin(a)*size*.55;ctx.beginPath();ctx.arc(x,y,1.25,0,TAU);ctx.fill();}
@@ -239,6 +260,7 @@
     drawGift(t);
     flare(t);
     drawBurst(t);
+    drawTreeAura(t,progress);
     drawTree(t,progress);
     drawRibbon(t,progress);
     drawOrnaments(t,progress);
