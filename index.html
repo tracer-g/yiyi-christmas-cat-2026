@@ -24,7 +24,7 @@
   const rand = (a,b) => a + Math.random() * (b-a);
   const clamp = n => Math.max(0, Math.min(1,n));
   const ease = n => { n=clamp(n); return n*n*(3-2*n); };
-  let w=0,h=0,dpr=1,mobile=false, cx=0,top=0,treeH=0,maxR=0,bottom=0;
+  let w=0,h=0,dpr=1,mobile=false, cx=0,top=0,treeH=0,maxR=0,bottom=0,viewYaw=0;
   let particles=[],snow=[],stars=[],t0=performance.now(),lastFrame=0;
   const soundButton=document.getElementById('soundToggle');
   let audio=null,soundOn=false,sounded=new Set();
@@ -48,6 +48,32 @@
     for(let i=0;i<cues.length;i++)if(t>=cues[i].at&&!sounded.has(i)){sounded.add(i);cues[i].notes.forEach((n,j)=>chime(n,j*.16,.72,.035));}
   }
 
+  function cameraRig(t){
+    const settle=ease(t/3.8);
+    const impact=Math.exp(-Math.pow((t-1.72)/.24,2));
+    return {
+      zoom:1.14-.15*settle+.018*Math.sin(t*.24),
+      yaw:-.24+.44*ease((t-1.25)/5.4)+.045*Math.sin(t*.31),
+      roll:.008*Math.sin(t*.22),
+      x:-10*(1-settle)+12*Math.sin(t*.19),
+      y:-8*(1-settle)+6*Math.sin(t*.26)+impact*5
+    };
+  }
+
+  function cameraBegin(t){
+    const c=cameraRig(t),pivotY=top+treeH*.53;viewYaw=c.yaw;
+    ctx.translate(cx+c.x,pivotY+c.y);ctx.rotate(c.roll);
+    ctx.scale(c.zoom,c.zoom);ctx.translate(-cx,-pivotY);
+  }
+
+  function treePoint(u,angle,radius,t){
+    const theta=angle+viewYaw;
+    const depth=Math.sin(theta)*radius,focal=maxR*3.4;
+    const perspective=focal/(focal+depth);
+    return {x:cx+Math.cos(theta)*radius*perspective,
+      y:top+u*treeH+depth*.09+(u-.5)*treeH*(perspective-1)*.14};
+  }
+
   function resize(){
     w=innerWidth; h=innerHeight; mobile=w/h<0.82;
     dpr=Math.min(devicePixelRatio||1,mobile?1.5:1.75);
@@ -59,7 +85,7 @@
     treeH=mobile?h*.53:h*.67;
     bottom=top+treeH;
     maxR=mobile?Math.min(w*.35,treeH*.31):Math.min(w*.205,treeH*.39);
-    const count=mobile?2450:5200;
+    const count=mobile?2200:4800;
     particles=Array.from({length:count},(_,i)=>{
       const u=Math.pow(Math.random(),.83);
       const a=rand(0,TAU);
@@ -81,10 +107,13 @@
     const aura=ctx.createRadialGradient(cx,bottom-20,0,cx,bottom-20,maxR*2.2);
       aura.addColorStop(0,'rgba(255,111,194,.28)');aura.addColorStop(.38,'rgba(177,46,132,.11)');aura.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=aura;ctx.fillRect(cx-maxR*2.2,bottom-maxR*2.2,maxR*4.4,maxR*4.4);
+    const vignette=ctx.createRadialGradient(w*.5,h*.45,Math.min(w,h)*.12,w*.5,h*.45,Math.max(w,h)*.72);
+    vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(.72,'rgba(2,1,8,.12)');vignette.addColorStop(1,'rgba(0,0,0,.5)');
+    ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const s of stars){ctx.globalAlpha=.2+.55*(.5+.5*Math.sin(t*s.speed+s.phase));ctx.fillStyle='#ffe9f6';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();}
     ctx.fillStyle='#fff';
-    for(const p of snow){p.y+=p.speed*dt;p.x+=(p.drift+Math.sin(t*.8+p.phase)*5)*dt;if(p.y>h+5){p.y=-5;p.x=rand(0,w)}if(p.x<-5)p.x=w+5;if(p.x>w+5)p.x=-5;ctx.globalAlpha=p.alpha;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();}
+    for(const p of snow){p.y+=p.speed*dt;p.x+=(p.drift+Math.sin(t*.8+p.phase)*5)*dt;if(p.y>h+5){p.y=-5;p.x=rand(0,w)}if(p.x<-5)p.x=w+5;if(p.x>w+5)p.x=-5;ctx.globalAlpha=p.alpha;if(p.r>1.65){ctx.shadowColor='#dff6ff';ctx.shadowBlur=7;}ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();ctx.shadowBlur=0;}
     ctx.restore();
   }
 
@@ -125,14 +154,28 @@
       // The tree grows upward from the opened present, branch by branch.
       const q=ease((t-1.9-(1-p.u)*1.7-p.delay*.2)/2.45);
       if(q<=.01)continue;
-      const swirl=(1-q)*Math.sin(t*2.7+p.phase)*maxR*.12;
-      const x=p.sx+(p.x-p.sx)*q+swirl;
-      const y=p.sy+(p.y-p.sy)*q;
+      const gather=1-q,spiral=t*3.1+p.phase+(1-p.u)*2.2;
+      const swirl=gather*maxR*(.10+.18*(1-p.u));
+      const target=treePoint(p.u,p.a,p.radius,t);
+      const x=cx+(target.x-cx)*q+Math.cos(spiral)*swirl;
+      const y=bottom+(target.y-bottom)*q+Math.sin(spiral)*swirl*.32;
       const tw=.48+.52*(.5+.5*Math.sin(t*p.twinkle+p.phase));
       const alpha=q*tw*(.66+.34*(1-p.u*.12));
       const size=p.size*(.72+.62*tw);
-      ctx.globalAlpha=alpha;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=size*5.5;
+      ctx.globalAlpha=alpha;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=size*(mobile?3.4:4.5);
       ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawLightRays(t){
+    const reveal=ease((t-1.5)/.32)*(1-ease((t-3.7)/1.35));if(reveal<.01)return;
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(cx,bottom+4);ctx.rotate(t*.16);
+    for(let i=0;i<9;i++){
+      const a=i*TAU/9+t*.07,spread=.055+(i%3)*.018,length=treeH*(.72+(i%4)*.065);
+      const grad=ctx.createLinearGradient(0,0,Math.cos(a)*length,-length);
+      grad.addColorStop(0,`rgba(255,240,255,${reveal*.16})`);grad.addColorStop(.24,`rgba(255,105,197,${reveal*.055})`);grad.addColorStop(1,'rgba(255,105,197,0)');
+      ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a-spread)*length,Math.sin(a-spread)*length);ctx.lineTo(Math.cos(a+spread)*length,Math.sin(a+spread)*length);ctx.closePath();ctx.fill();
     }
     ctx.restore();
   }
@@ -143,13 +186,13 @@
     const ribbons=[{turns:6.15,phase:-t*.105,color:'#ff68b7',width:mobile?4.8:6.8,alpha:.72},{turns:5.65,phase:Math.PI+t*.06,color:'#fff0f9',width:mobile?1.9:2.6,alpha:.92},{turns:6.15,phase:-t*.105+.035,color:'#ffd791',width:mobile?.75:1.05,alpha:.82}];
     for(const b of ribbons){
       ctx.beginPath();const steps=260;
-      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*b.turns+b.phase,r=maxR*u*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*b.turns+b.phase,r=maxR*u*.96,p=treePoint(u,ang,r,t);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
       ctx.globalAlpha=reveal*b.alpha;ctx.strokeStyle=b.color;ctx.lineWidth=b.width;ctx.shadowColor=b.color;ctx.shadowBlur=b.width*5;ctx.stroke();
     }
     // A procession of bright sparks follows the wrapping ribbon.
     const turns=6.15;
     for(let k=0;k<20;k++){
-      const u=(t*.055+k/13)%1,ang=u*TAU*turns-t*.08,r=maxR*u*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;
+      const u=(t*.055+k/20)%1,ang=u*TAU*turns-t*.08,r=maxR*u*.96,p=treePoint(u,ang,r,t),x=p.x,y=p.y;
       ctx.globalAlpha=reveal*(.52+.48*Math.sin(t*3.4+k));ctx.fillStyle=k%4===0?'#fff':'#ffd4ec';ctx.shadowColor='#ffb9df';ctx.shadowBlur=19;
       ctx.beginPath();ctx.arc(x,y,k%4===0?2.6:1.55,0,TAU);ctx.fill();
     }
@@ -161,7 +204,7 @@
     const reveal=ease((t-4.2)/2.1);if(reveal<.01)return;
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const o of ornaments){
-      const u=o.u,angle=o.angle+t*.018,r=maxR*u*.91,x=cx+Math.cos(angle)*r,y=top+u*treeH;
+      const u=o.u,angle=o.angle+t*.018,r=maxR*u*.91,point=treePoint(u,angle,r,t),x=point.x,y=point.y;
       const pulse=.55+.45*(.5+.5*Math.sin(t*2.8+o.phase));
       ctx.globalAlpha=reveal*pulse;ctx.fillStyle=o.color;ctx.shadowColor=o.color;ctx.shadowBlur=12;
       ctx.beginPath();ctx.arc(x,y,o.size*(.8+.25*pulse),0,TAU);ctx.fill();
@@ -176,7 +219,7 @@
     ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
     ctx.beginPath();
     const turns=2.2,steps=100;
-    for(let i=0;i<=steps;i++){const u=i/steps,a=u*TAU*turns-t*.6,r=maxR*(.018+.085*u),x=cx+Math.cos(a)*r,y=top+u*treeH*.115;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+    for(let i=0;i<=steps;i++){const u=i/steps,a=u*TAU*turns-t*.6,r=maxR*(.018+.085*u),point=treePoint(u*.115,a,r,t);if(i===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y);}
     ctx.globalAlpha=reveal*.82;ctx.strokeStyle='#ffe8f6';ctx.lineWidth=mobile?1.8:2.4;ctx.shadowColor='#ff8acb';ctx.shadowBlur=19;ctx.stroke();
     const tipX=cx+Math.cos(t*1.7)*maxR*.1,tipY=top-9;
     ctx.globalAlpha=reveal*(.72+.28*Math.sin(t*4));ctx.fillStyle='#fff';ctx.shadowColor='#fff0a9';ctx.shadowBlur=24;
@@ -307,8 +350,10 @@
     ctx.setTransform(dpr,0,0,dpr,0,0);
     background(t,dt);
     drawCode(t,progress);
+    ctx.save();cameraBegin(t);
     drawFloor(t,progress);
     drawGift(t);
+    drawLightRays(t);
     flare(t);
     drawBurst(t);
     drawTreeAura(t,progress);
@@ -318,6 +363,7 @@
     drawOrnaments(t,progress);
     drawTopSpiral(t,progress);
     drawHeart(t,progress);
+    ctx.restore();
     drawMessage(t,progress);
   }
   addEventListener('resize',resize,{passive:true});
