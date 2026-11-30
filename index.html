@@ -36,14 +36,15 @@
     treeH=mobile?h*.53:h*.67;
     bottom=top+treeH;
     maxR=mobile?Math.min(w*.35,treeH*.31):Math.min(w*.205,treeH*.39);
-    const count=mobile?1450:2600;
+    const count=mobile?1850:3500;
     particles=Array.from({length:count},(_,i)=>{
       const u=Math.pow(Math.random(),.83);
       const a=rand(0,TAU);
-      const edge=maxR*(1-u);
+      const tier=.84+.16*Math.max(0,Math.sin(u*TAU*7));
+      const edge=maxR*(1-u)*tier;
       const radius=edge*(.14+Math.sqrt(Math.random())*.86);
       return {u,a,radius,x:cx+Math.cos(a)*radius,y:top+u*treeH,
-        sx:cx+rand(-22,22),sy:bottom+rand(-5,25),size:rand(.55,1.8),
+        sx:cx+rand(-3,3),sy:bottom+rand(7,14),size:rand(.65,2.0),
         phase:rand(0,TAU),delay:rand(0,2.2),color:pinks[Math.floor(rand(0,pinks.length))],
         twinkle:rand(1.2,3.8),seed:i};
     });
@@ -78,36 +79,56 @@
   function drawTree(t,progress){
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const p of particles){
-      const q=ease((progress*5-p.delay)/2.9);
+      // The tree grows upward from the opened present, branch by branch.
+      const q=ease((t-1.9-(1-p.u)*1.7-p.delay*.2)/2.45);
       if(q<=.01)continue;
-      const swirl=(1-q)*Math.sin(t*2+p.phase)*maxR*.05;
+      const swirl=(1-q)*Math.sin(t*2.7+p.phase)*maxR*.12;
       const x=p.sx+(p.x-p.sx)*q+swirl;
       const y=p.sy+(p.y-p.sy)*q;
       const tw=.48+.52*(.5+.5*Math.sin(t*p.twinkle+p.phase));
-      const alpha=q*tw*(.42+.58*(1-p.u*.18));
-      const size=p.size*(.65+.55*tw);
+      const alpha=q*tw*(.52+.48*(1-p.u*.12));
+      const size=p.size*(.72+.62*tw);
       ctx.globalAlpha=alpha;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=size*4.2;
       ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fill();
     }
-    ctx.shadowBlur=0;
-    // A luminous spiral ribbon wrapping the particle tree.
-    if(progress>.16){
-      const reveal=ease((progress-.16)/.64);
-      ctx.save();ctx.globalAlpha=reveal*.56;ctx.lineCap='round';ctx.lineJoin='round';
-      ctx.beginPath();
-      const turns=5.15,steps=220;
-      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*turns-t*.08,r=maxR*(1-u)*.94;const x=cx+Math.cos(ang)*r,y=top+u*treeH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-      ctx.strokeStyle='#ff71c1';ctx.lineWidth=mobile?3.2:4.5;ctx.shadowColor='#ff4aa9';ctx.shadowBlur=22;ctx.stroke();
-      ctx.globalAlpha=reveal*.88;ctx.strokeStyle='#ffe5f4';ctx.lineWidth=mobile?1.05:1.4;ctx.shadowColor='#fff';ctx.shadowBlur=9;ctx.stroke();
-      // Moving highlights along the ribbon.
-      for(let k=0;k<8;k++){const u=(t*.075+k/8)%1,ang=u*TAU*turns-t*.08,r=maxR*(1-u)*.94;const x=cx+Math.cos(ang)*r,y=top+u*treeH;ctx.globalAlpha=reveal*(.38+.45*Math.sin(t*3+k));ctx.fillStyle='#fff5fb';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(x,y,1.4,0,TAU);ctx.fill();}
-      ctx.restore();
+    ctx.restore();
+  }
+
+  function drawRibbon(t,progress){
+    const reveal=ease((t-3.45)/2.65);if(reveal<.01)return;
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';ctx.lineJoin='round';
+    const ribbons=[{turns:5.25,phase:-t*.08,color:'#ff68b7',width:mobile?4.4:6.2,alpha:.62},{turns:4.7,phase:Math.PI+t*.045,color:'#ffe8f6',width:mobile?1.7:2.2,alpha:.78}];
+    for(const b of ribbons){
+      ctx.beginPath();const steps=260;
+      for(let i=0;i<=steps;i++){const u=i/steps,ang=u*TAU*b.turns+b.phase,r=maxR*(1-u)*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+      ctx.globalAlpha=reveal*b.alpha;ctx.strokeStyle=b.color;ctx.lineWidth=b.width;ctx.shadowColor=b.color;ctx.shadowBlur=b.width*5;ctx.stroke();
+    }
+    // A procession of bright sparks follows the wrapping ribbon.
+    const turns=5.25;
+    for(let k=0;k<13;k++){
+      const u=(t*.055+k/13)%1,ang=u*TAU*turns-t*.08,r=maxR*(1-u)*.96,x=cx+Math.cos(ang)*r,y=top+u*treeH;
+      ctx.globalAlpha=reveal*(.48+.48*Math.sin(t*3+k));ctx.fillStyle=k%3===0?'#fff':'#ffd4ec';ctx.shadowColor='#ff7ec6';ctx.shadowBlur=16;
+      ctx.beginPath();ctx.arc(x,y,k%3===0?2.1:1.35,0,TAU);ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const ornaments=Array.from({length:38},(_,i)=>({u:.08+Math.random()*.83,angle:rand(0,TAU),phase:rand(0,TAU),size:rand(1.8,3.5),color:i%4===0?'#ffe7ad':(i%3===0?'#ffd7ef':'#ff83c7')}));
+  function drawOrnaments(t,progress){
+    const reveal=ease((t-4.2)/2.1);if(reveal<.01)return;
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(const o of ornaments){
+      const u=o.u,angle=o.angle+t*.018,r=maxR*(1-u)*.91,x=cx+Math.cos(angle)*r,y=top+u*treeH;
+      const pulse=.55+.45*(.5+.5*Math.sin(t*2.8+o.phase));
+      ctx.globalAlpha=reveal*pulse;ctx.fillStyle=o.color;ctx.shadowColor=o.color;ctx.shadowBlur=12;
+      ctx.beginPath();ctx.arc(x,y,o.size*(.8+.25*pulse),0,TAU);ctx.fill();
+      ctx.globalAlpha*=.8;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-o.size*.25,y-o.size*.3,o.size*.25,0,TAU);ctx.fill();
     }
     ctx.restore();
   }
 
   function drawHeart(t,progress){
-    const a=ease((progress-.45)/.3);if(a<.01)return;
+    const a=ease((progress-.82)/.16);if(a<.01)return;
     const x=cx,y=top-22,size=mobile?14:20,pulse=1+.06*Math.sin(t*2.2);
     ctx.save();ctx.translate(x,y);ctx.scale(size*pulse/16,size*pulse/16);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;
     ctx.beginPath();ctx.moveTo(0,13);ctx.bezierCurveTo(-3,10,-16,2,-16,-6);ctx.bezierCurveTo(-16,-16,-4,-18,0,-9);ctx.bezierCurveTo(5,-18,16,-16,16,-6);ctx.bezierCurveTo(16,2,4,10,0,13);ctx.closePath();
@@ -115,21 +136,42 @@
     ctx.restore();
   }
 
-  function drawGift(t,progress){
-    const a=ease((progress-.4)/.34);if(a<.02)return;
-    const size=mobile?15:21,x=cx-size,y=bottom+16;
-    ctx.save();ctx.globalAlpha=a;ctx.globalCompositeOperation='lighter';ctx.shadowColor='#ff68b9';ctx.shadowBlur=18;
-    ctx.fillStyle='rgba(85,19,66,.8)';ctx.strokeStyle='#ff9ed5';ctx.lineWidth=1.2;ctx.fillRect(x,y,size*2,size*1.25);ctx.strokeRect(x,y,size*2,size*1.25);
-    ctx.fillStyle='#ffd5ec';ctx.fillRect(cx-2,y,4,size*1.25);ctx.fillRect(x,y+size*.55,size*2,3);
-    ctx.beginPath();ctx.ellipse(cx-4,y-3,5,3,-.5,0,TAU);ctx.ellipse(cx+4,y-3,5,3,.5,0,TAU);ctx.fill();ctx.restore();
+  function drawGift(t){
+    const appear=ease(t/.9);if(appear<.01)return;
+    const open=ease((t-1.55)/.8),size=mobile?17:23,baseY=bottom+16-(1-appear)*34;
+    const bounce=t<1.2?Math.sin(t*5.6)*2.2:0;
+    ctx.save();ctx.translate(cx,baseY+bounce);ctx.scale(appear,appear);ctx.globalCompositeOperation='lighter';
+    // The box itself forms from a small glint, then lands with a soft pulse.
+    ctx.shadowColor='#ff69bd';ctx.shadowBlur=20;ctx.fillStyle='rgba(81,18,64,.96)';ctx.strokeStyle='#ff9ed7';ctx.lineWidth=1.4;
+    ctx.fillRect(-size,-size*.42,size*2,size*1.28);ctx.strokeRect(-size,-size*.42,size*2,size*1.28);
+    ctx.fillStyle='#ff9ed7';ctx.fillRect(-size*.12,-size*.42,size*.24,size*1.28);ctx.fillRect(-size,-size*.02,size*2,size*.16);
+    // Lid opens after the present has settled; the bow rises with it.
+    ctx.save();ctx.translate(0,-size*.4);ctx.rotate(-open*.92);
+    ctx.fillStyle='#a52b79';ctx.strokeStyle='#ffd0e9';ctx.lineWidth=1.2;ctx.fillRect(-size*1.12,-size*.26,size*2.24,size*.36);ctx.strokeRect(-size*1.12,-size*.26,size*2.24,size*.36);
+    ctx.fillStyle='#ffe0f1';ctx.beginPath();ctx.ellipse(-size*.23,-size*.42,size*.22,size*.11,-.55,0,TAU);ctx.ellipse(size*.23,-size*.42,size*.22,size*.11,.55,0,TAU);ctx.fill();
+    ctx.restore();
+    // A beam from inside the box hints at the tree about to appear.
+    if(open>.02){const beam=ctx.createLinearGradient(0,-size*.45,0,-treeH*.55);beam.addColorStop(0,`rgba(255,235,249,${open*.72})`);beam.addColorStop(.25,`rgba(255,94,190,${open*.25})`);beam.addColorStop(1,'rgba(255,75,176,0)');ctx.globalAlpha=open*.72;ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(-size*.34,-size*.42);ctx.lineTo(size*.34,-size*.42);ctx.lineTo(maxR*.42,-treeH*.55);ctx.lineTo(-maxR*.42,-treeH*.55);ctx.closePath();ctx.fill();}
+    // Tiny sparks orbit the present throughout the reveal.
+    ctx.globalAlpha=.45+.35*Math.sin(t*3);ctx.fillStyle='#fff4fb';ctx.shadowColor='#ff82c9';ctx.shadowBlur=13;
+    for(let i=0;i<6;i++){const a=t*.8+i*TAU/6,x=Math.cos(a)*size*1.7,y=-size*.1+Math.sin(a)*size*.55;ctx.beginPath();ctx.arc(x,y,1.25,0,TAU);ctx.fill();}
+    ctx.restore();
+  }
+
+  const burst=Array.from({length:96},()=>({angle:rand(0,TAU),speed:rand(38,220),size:rand(.7,2.1),phase:rand(0,TAU),delay:rand(0,.65)}));
+  function drawBurst(t){
+    const age=t-1.82;if(age<0||age>2.7)return;
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    for(const p of burst){const a=age-p.delay;if(a<0)continue;const d=p.speed*a,x=cx+Math.cos(p.angle)*d,y=bottom+7+Math.sin(p.angle)*d*.75;const alpha=Math.max(0,1-a/2.1);ctx.globalAlpha=alpha*(.55+.45*Math.sin(t*8+p.phase));ctx.strokeStyle=p.phase>3?'#fff4fb':'#ff84cc';ctx.lineWidth=p.size;ctx.shadowColor='#ff72c3';ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(x-Math.cos(p.angle)*p.size*4,y-Math.sin(p.angle)*p.size*4);ctx.lineTo(x,y);ctx.stroke();}
+    ctx.restore();
   }
 
   const greeting=['TO: 一一','圣诞快乐！','愿这个冬天，爱与好运','一直陪在你身边。'];
   function drawMessage(t,progress){
-    const reveal=ease((progress-.72)/.18);if(reveal<.01)return;
+    const reveal=ease((t-6.7)/1.1);if(reveal<.01)return;
     const heading='Merry Christmas';
-    const messageStart=5.7;
-    const chars=Math.max(0,Math.floor((t-messageStart)*5.2));
+    const messageStart=7.65;
+    const chars=Math.max(0,Math.floor((t-messageStart)*4.8));
     ctx.save();ctx.globalCompositeOperation='lighter';ctx.textAlign='center';ctx.textBaseline='middle';
     const mx=mobile?w*.5:w*.785;
     const headY=mobile?h*.755:h*.39;
@@ -138,13 +180,13 @@
     ctx.font=`italic ${headingSize}px Georgia, "Times New Roman", cursive`;
     ctx.fillText(heading,mx,headY,mobile?w-20:w*.4);
     ctx.font=mobile?'15px Georgia,serif':'16px Georgia,serif';ctx.fillStyle='#ffb3dc';ctx.shadowBlur=12;
-    const maxChars=chars;let n=0;
+    const all=greeting.join('\n').slice(0,chars),lines=all.split('\n');
     const startY=headY+(mobile?34:42);const lineH=mobile?28:34;
-    for(let row=0;row<greeting.length;row++){
-      const line=greeting[row],visible=line.slice(0,Math.max(0,Math.min(line.length,maxChars-n)));n+=line.length;
+    for(let row=0;row<lines.length;row++){
+      const visible=lines[row];
       if(visible){ctx.globalAlpha=reveal*(row===0?.86:1);ctx.font=mobile?(row===0?'13px Georgia,serif':'17px "Songti SC","Noto Serif SC",serif'):(row===0?'14px Georgia,serif':'18px "Songti SC","Noto Serif SC",serif');ctx.fillText(visible,mx,startY+row*lineH,mobile?w-26:w*.38);}
     }
-    if(chars<greeting.join('').length&&Math.floor(t*2)%2===0){const typed=greeting.join('').slice(0,chars);ctx.font=mobile?'17px serif':'18px serif';const row=typed.split('\n').length-1;const line=typed.split('\n').at(-1)||'';ctx.fillStyle='#fff';ctx.globalAlpha=reveal*.8;ctx.fillRect(mx+Math.min(line.length*9,mobile?110:150),startY+row*lineH-7,1.4,15);}
+    if(chars<greeting.join('\n').length&&Math.floor(t*2)%2===0){const row=lines.length-1,line=lines[row]||'';ctx.font=mobile?'17px "Songti SC",serif':'18px "Songti SC",serif';ctx.fillStyle='#fff';ctx.globalAlpha=reveal*.8;ctx.fillRect(mx+Math.min(ctx.measureText(line).width/2,mobile?w*.38:w*.17),startY+row*lineH-7,1.4,15);}
     ctx.restore();
   }
 
@@ -177,8 +219,9 @@
     ctx.restore();
   }
 
-  function flare(t,progress){
-    const a=(1-ease(progress/.55))*(.7+.3*Math.sin(t*4));if(a<.01)return;
+  function flare(t){
+    const ignition=ease((t-1.55)/.38),tail=1-ease((t-2.08)/1.45);
+    const a=ignition*tail*(.72+.28*Math.sin(t*4));if(a<.01)return;
     ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;
     const g=ctx.createRadialGradient(cx,bottom+7,0,cx,bottom+7,maxR*.5);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.18,'rgba(255,102,195,.72)');g.addColorStop(1,'rgba(255,64,171,0)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(cx,bottom+7,maxR*.5,Math.max(8,maxR*.1),0,0,TAU);ctx.fill();
     ctx.strokeStyle='rgba(255,146,216,.72)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx-maxR*.8,bottom+5);ctx.lineTo(cx+maxR*.8,bottom+5);ctx.stroke();ctx.restore();
@@ -188,15 +231,18 @@
     requestAnimationFrame(frame);
     if(document.hidden)return;
     const dt=Math.min(.05,(now-lastFrame)/1000||1/60);if(dt<1/32)return;lastFrame=now;
-    const t=(now-t0)/1000,progress=ease(t/5.7);
+    const t=(now-t0)/1000,progress=ease((t-1.9)/4.8);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     background(t,dt);
     drawCode(t,progress);
     drawFloor(t,progress);
-    flare(t,progress);
+    drawGift(t);
+    flare(t);
+    drawBurst(t);
     drawTree(t,progress);
+    drawRibbon(t,progress);
+    drawOrnaments(t,progress);
     drawHeart(t,progress);
-    drawGift(t,progress);
     drawMessage(t,progress);
   }
   addEventListener('resize',resize,{passive:true});
